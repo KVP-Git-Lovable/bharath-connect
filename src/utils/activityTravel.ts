@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { haversineMeters, processTrajectory, type TrackPoint } from "@/utils/gpsDistance";
+import { computeSnappedDistanceKm, haversineMeters, type TrackPoint } from "@/utils/gpsDistance";
 
 export interface TravelComputation {
   travel_distance_km: number | null;
@@ -190,15 +190,22 @@ async function loadTrail(userId: string, fromIso: string, toIso: string): Promis
 }
 
 /**
- * Distance actually travelled along the recorded GPS trail.
- * Uses the same trajectory engine as Day Tracking so both surfaces agree.
- * Returns null when the trail is too sparse to trust.
+ * Distance actually travelled along the recorded GPS trail for this one leg.
+ * Uses computeSnappedDistanceKm — the SAME authoritative engine Day Tracking
+ * renders and check-out locking writes to attendance.total_distance_km
+ * (validated trajectory → road-snap → gap-bridge). Previously this leg
+ * calculator ran its own thinner validated-trajectory-only pass with no
+ * road-snapping or gap-bridging, so a leg with a brief tracking gap (or
+ * simply an indirect/looping route) could read far below the real distance
+ * even when Day Tracking, built from the same points, got it right. Falls
+ * through to the two-point road-distance estimate below only when there
+ * are fewer than 2 usable points — the genuine worst case, same floor as
+ * the day-level engine.
  */
-function trailDistanceKm(points: TrackPoint[]): number | null {
-  if (points.length < 3) return null;
-  const result = processTrajectory(points);
-  if (result.points.length < 3) return null;
-  const km = Math.round(result.trackedDistanceKm * 100) / 100;
+async function trailDistanceKm(points: TrackPoint[]): Promise<number | null> {
+  if (points.length < 2) return null;
+  const result = await computeSnappedDistanceKm(points);
+  const km = Math.round(result.totalKm * 100) / 100;
   return km > 0 ? km : null;
 }
 
@@ -236,7 +243,7 @@ export async function computeTravelForCheckIn(params: {
     console.warn("[activityTravel] could not load GPS trail", e);
   }
 
-  let km: number | null = trailDistanceKm(trail);
+  let km: number | null = await trailDistanceKm(trail);
 
   if (km == null) {
     // Fallback: road distance between the journey start and this check-in.
