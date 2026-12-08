@@ -283,6 +283,60 @@ export async function computeTravelForCheckIn(params: {
   };
 }
 
+/** No real activity id applies to the day's own checkout — passed to
+ *  findOrigin's exclusion filter, which never matches a real row. */
+const NIL_ACTIVITY_ID = "00000000-0000-0000-0000-000000000000";
+
+export interface CheckOutTravelComputation {
+  last_leg_distance_km: number | null;
+  last_leg_time_mins: number | null;
+  last_leg_from_activity_id: string | null;
+  last_leg_from_at: string | null;
+}
+
+/**
+ * Distance + time for the final leg of the day: from the last completed
+ * activity's checkout (or the day's own check-in, if no activity was ever
+ * logged) to the day's check-out. This is the leg buildAutoLines() in
+ * expenseClaims.ts was missing entirely — legs 1..N (check-in -> activity
+ * -> activity -> ...) were measured by computeTravelForCheckIn, but nothing
+ * measured the trip back. Call this ONLY from a manual checkout
+ * (useAttendance.ts) — never from the automatic end-of-day checkout, so an
+ * automatic checkout never has a last-leg distance to charge.
+ */
+export async function computeTravelForCheckOut(params: {
+  userId: string;
+  activityDate: string;
+  checkOutAt: string;
+}): Promise<CheckOutTravelComputation | null> {
+  const { userId, activityDate, checkOutAt } = params;
+  if (!userId || !activityDate || !checkOutAt) return null;
+
+  const origin = await findOrigin(userId, activityDate, NIL_ACTIVITY_ID, checkOutAt);
+  if (!origin) return null;
+
+  const mins = Math.max(
+    0,
+    Math.round((new Date(checkOutAt).getTime() - new Date(origin.at).getTime()) / 60000)
+  );
+
+  let trail: TrackPoint[] = [];
+  try {
+    trail = await loadTrail(userId, origin.at, checkOutAt);
+  } catch (e) {
+    console.warn("[activityTravel] could not load GPS trail for checkout leg", e);
+  }
+
+  const km = await trailDistanceKm(trail);
+
+  return {
+    last_leg_distance_km: km,
+    last_leg_time_mins: mins,
+    last_leg_from_activity_id: origin.activityId,
+    last_leg_from_at: origin.at,
+  };
+}
+
 /**
  * Plain-language reason why travel could not be measured for an activity,
  * shown in the Effort section instead of a silent blank.

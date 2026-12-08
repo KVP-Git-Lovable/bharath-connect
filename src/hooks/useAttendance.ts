@@ -247,13 +247,33 @@ export function useAttendance(userId: string | undefined) {
       console.warn("[Attendance] Could not compute final distance:", e);
     }
 
+    // Last leg: from the last activity's checkout (or the day check-in, if
+    // no activity was logged) to this checkout — see computeTravelForCheckOut.
+    // Only computed here, on a MANUAL checkout: the automatic end-of-day
+    // checkout (run_auto_end_day, SQL) never calls this, so it never has a
+    // last leg to charge, by design.
+    let lastLeg: {
+      last_leg_distance_km: number | null;
+      last_leg_time_mins: number | null;
+      last_leg_from_activity_id: string | null;
+      last_leg_from_at: string | null;
+    } | null = null;
+    try {
+      const { computeTravelForCheckOut } = await import("@/utils/activityTravel");
+      lastLeg = await computeTravelForCheckOut({ userId, activityDate: today, checkOutAt: now });
+    } catch (e) {
+      console.warn("[Attendance] could not compute checkout travel leg:", e);
+    }
+
     const updateData: any = {
       check_out_time: now,
       check_out_location: location,
+      check_out_type: "manual",
       total_hours: Math.round(totalHours * 100) / 100,
     };
     if (lockedDistanceKm != null) updateData.total_distance_km = lockedDistanceKm;
-    
+    if (lastLeg) Object.assign(updateData, lastLeg);
+
     if (data?.photoUrl) updateData.check_out_photo_url = data.photoUrl;
     if (data?.faceVerificationStatus) updateData.face_verification_status_out = data.faceVerificationStatus;
     if (data?.faceMatchConfidence !== undefined) updateData.face_match_confidence_out = data.faceMatchConfidence;

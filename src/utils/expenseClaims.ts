@@ -14,6 +14,11 @@ export interface ClaimLine {
   minutes: number | null;
   amount: number;
   bill_url: string | null;
+  /** True when distance_km came from a human-entered meter reading
+   *  (manual_distance_km) rather than GPS measurement — shown to the
+   *  approving manager so an override isn't indistinguishable from a
+   *  GPS-derived figure. */
+  is_manual_override?: boolean;
 }
 
 export interface Claim {
@@ -50,7 +55,9 @@ function meetingMinutes(a: any): number | null {
 
 /**
  * Build the auto lines for a person's day: one travel + one meeting line per
- * activity, plus every open expense entry of that day not already on a claim.
+ * activity, one more travel line for the checkout leg (last activity's
+ * checkout -> day check-out) when the day was ended manually, plus every
+ * open expense entry of that day not already on a claim.
  */
 export async function buildAutoLines(userId: string, date: string, excludeClaimId?: string): Promise<ClaimLine[]> {
   const lines: ClaimLine[] = [];
@@ -61,6 +68,13 @@ export async function buildAutoLines(userId: string, date: string, excludeClaimI
     .eq("user_id", userId)
     .eq("activity_date", date)
     .order("start_time", { ascending: true });
+
+  const { data: att } = await db
+    .from("attendance")
+    .select("id, check_out_type, last_leg_distance_km, last_leg_time_mins")
+    .eq("user_id", userId)
+    .eq("date", date)
+    .maybeSingle();
 
   const { data: exps } = await db
     .from("additional_expenses")
@@ -91,11 +105,34 @@ export async function buildAutoLines(userId: string, date: string, excludeClaimI
       line_type: "travel", activity_id: a.id, expense_id: null,
       description: `${label}${a.travel_time_mins != null ? ` · ${a.travel_time_mins} min travel` : ""}${fareActs.has(a.id) ? " · fare claimed separately" : ""}`,
       distance_km: km, minutes: a.travel_time_mins ?? null, amount, bill_url: null,
+      is_manual_override: a.manual_distance_km != null,
     });
     const mm = meetingMinutes(a);
     if (mm != null) {
       lines.push({ line_type: "meeting", activity_id: a.id, expense_id: null, description: label, distance_km: null, minutes: mm, amount: 0, bill_url: null });
     }
+  }
+
+  // Checkout leg: last activity's checkout (or day check-in) -> day
+  // check-out. Only exists when the day was ended manually — an automatic
+  // end-of-day checkout never computes/stores last_leg_distance_km (see
+  // useAttendance.ts checkOut() and the SQL run_auto_end_day()), so this
+  // naturally produces no line for an automatic checkout.
+  if (att?.check_out_type === "manual" && att.last_leg_distance_km != null) {
+    const lastLegKm = Number(att.last_leg_distance_km);
+    const { data: te } = await db.rpc("get_checkout_travel_expense", { _attendance_id: att.id });
+    let checkoutAmount = 0;
+    if (te && !te.is_no_vehicle) {
+      checkoutAmount = te.method === "fixed" ? Number(te.rate || 0) : Math.round(lastLegKm * Number(te.rate || 0) * 100) / 100;
+    }
+    lines.push({
+      line_type: "travel", activity_id: null, expense_id: null,
+      description: `Checkout travel${att.last_leg_time_mins != null ? ` · ${att.last_leg_time_mins} min travel` : ""}`,
+      distance_km: lastLegKm,
+      minutes: att.last_leg_time_mins ?? null,
+      amount: checkoutAmount,
+      bill_url: null,
+    });
   }
 
   for (const e of exps || []) {
