@@ -182,10 +182,6 @@ export default function ActivityEffortSection({
   // The RPC prices the saved vehicle. Once the picker differs, the amount on
   // screen is about the old vehicle, not this trip.
   const savedVehicleId = activity.vehicle_type_id ?? null;
-  // Only public transport may use this block. The vehicle picker stays live so
-  // the rep can switch to Bus or Cab, and Save stays live while a vehicle
-  // change is pending, otherwise a switch back to Car could never be saved.
-  const effortLocked = !fareBased;
   const pendingVehicle =
     vehicleId !== savedVehicleId
       ? vehicleTypes.find((v) => v.id === vehicleId)?.name ?? "no vehicle"
@@ -653,8 +649,8 @@ export default function ActivityEffortSection({
           )}
         </div>
 
-        {/* Fare / remarks / proof apply to public transport only — hidden for other vehicles */}
-        {!effortLocked && (
+        {/* Fare (public transport) or meter-reading override (any other vehicle),
+            plus remarks/proof — always available, whichever branch applies. */}
         <div className="space-y-2">
         {fareBased && !canEnterFare({ travel_role: travelRole }) ? (
           <p className="text-[11px] text-muted-foreground">
@@ -692,7 +688,6 @@ export default function ActivityEffortSection({
               onChange={(e) => setManualKm(e.target.value)}
               placeholder="e.g. 18.4"
               className="h-9 text-sm"
-              disabled={effortLocked}
             />
           </>
         )}
@@ -702,7 +697,6 @@ export default function ActivityEffortSection({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Reason / remarks (optional)"
           className="text-xs"
-          disabled={effortLocked}
         />
 
         <div className="space-y-1.5">
@@ -716,7 +710,7 @@ export default function ActivityEffortSection({
               size="sm"
               variant="outline"
               className="h-7 text-xs"
-              disabled={effortLocked || uploading}
+              disabled={uploading}
               onClick={() => fileRef.current?.click()}
             >
               {uploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Paperclip className="h-3 w-3 mr-1" />}
@@ -748,7 +742,6 @@ export default function ActivityEffortSection({
                     type="button"
                     aria-label="Remove attachment"
                     className="text-destructive disabled:opacity-40"
-                    disabled={effortLocked}
                     onClick={() => setProofs((list) => list.filter((_, idx) => idx !== i))}
                   >
                     <X className="h-3 w-3" />
@@ -760,13 +753,12 @@ export default function ActivityEffortSection({
         </div>
 
         </div>
-        )}
 
         <Button
           size="sm"
           className="h-8 w-full text-xs"
           onClick={save}
-          disabled={saving || uploading || (effortLocked && !pendingVehicle)}
+          disabled={saving || uploading}
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save effort details"}
         </Button>
