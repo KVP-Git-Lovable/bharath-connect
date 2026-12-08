@@ -31,6 +31,11 @@ function LineList({ lines, editable, onRemove }: { lines: ClaimLine[]; editable:
       {lines.map((l) => (
         <div key={l.id} className="flex items-center gap-3 px-3 py-2 text-sm">
           <Badge variant="outline" className="shrink-0">{LINE_LABEL[l.line_type]}</Badge>
+          {l.is_manual_override && (
+            <Badge variant="secondary" className="shrink-0" title="Distance entered manually (meter reading), not GPS-measured">
+              Manual override
+            </Badge>
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate">{l.description || "—"}</p>
             <p className="text-xs text-muted-foreground">
