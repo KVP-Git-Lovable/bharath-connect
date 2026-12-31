@@ -50,6 +50,7 @@ export const CONFIG_DEFAULTS: Record<string, Record<string, unknown>> = {
     uploadGallery: true,
     requireMilestone: false,
     requireActivityType: true,
+    requireCompletionDetails: true,
     allowBackdated: true,
     assignPermission: "admin_manager",
     requireManagerApproval: false,

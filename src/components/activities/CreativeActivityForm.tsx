@@ -59,6 +59,7 @@ import { computeTravelForCheckIn } from "@/utils/activityTravel";
 import OpenGRNPicker from "@/components/procurement/OpenGRNPicker";
 import { receiptDrivenStatus } from "@/lib/procurement";
 import { ACTIVITY_OUTCOMES } from "@/hooks/useLeadActivities";
+import { useAppConfiguration } from "@/hooks/useAppConfiguration";
 
 
 interface GrnLineItem {
@@ -170,6 +171,7 @@ export default function CreativeActivityForm({
 }: Props) {
   const isEdit = !!editActivity;
   const { profile: currentProfile, initials: currentInitials } = useUserProfile();
+  const { getValue: getConfigValue } = useAppConfiguration();
   const [projectId, setProjectId] = useState("");
   const navigate = useNavigate();
   const [leadId, setLeadId] = useState("");
@@ -847,7 +849,7 @@ export default function CreativeActivityForm({
 
   const handleStatusChange = async (newStatus: string) => {
     if (!isEdit || !editActivity || !updateActivity || newStatus === status) return;
-    if (newStatus === "completed") {
+    if (newStatus === "completed" && getConfigValue<boolean>("activities", "requireCompletionDetails")) {
       const missing: string[] = [];
       if (!description.trim()) missing.push("activity comment");
       if (!activityType) missing.push("activity type");

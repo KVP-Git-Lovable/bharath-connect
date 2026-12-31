@@ -66,6 +66,7 @@ import { getCurrentPosition } from "@/utils/nativePermissions";
 import { useActivities, type Activity as ActivityType, type ActivityPhotoEntry, type ActivityStatusEntry } from "@/hooks/useActivities";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { ACTIVITY_OUTCOMES } from "@/hooks/useLeadActivities";
+import { useAppConfiguration } from "@/hooks/useAppConfiguration";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
 import ActivityReportGenerator from "@/components/activities/ActivityReportGenerator";
@@ -1888,6 +1889,7 @@ function ActivityCard({ a, isAdmin, onEdit, onDelete, onOpenDetails, onReceiveGo
   const [editingComment, setEditingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState(a.description || "");
   const [savingComment, setSavingComment] = useState(false);
+  const { getValue: getConfigValue } = useAppConfiguration();
 
   const saveComment = async () => {
     setSavingComment(true);
@@ -1906,7 +1908,7 @@ function ActivityCard({ a, isAdmin, onEdit, onDelete, onOpenDetails, onReceiveGo
 
   const handleStatusChange = async (newStatus: string) => {
     if (newStatus === a.status) return;
-    if (newStatus === "completed") {
+    if (newStatus === "completed" && getConfigValue<boolean>("activities", "requireCompletionDetails")) {
       const missing: string[] = [];
       if (!a.description?.trim()) missing.push("activity comment");
       if (!a.activity_type) missing.push("activity type");

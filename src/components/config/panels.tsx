@@ -71,6 +71,7 @@ function LegacyModulePanel({ module, tab }: { module: string; tab: Tab }) {
           <ConfigToggleRow label="Upload from Gallery" description="Show the Upload button on the activity form" checked={uploadGallery} onChange={(v) => s("uploadGallery", v)} />
           <ConfigToggleRow label="Require Milestone selection" description="Make milestone mandatory" checked={bool("requireMilestone")} onChange={(v) => s("requireMilestone", v)} />
           <ConfigToggleRow label="Require Activity Type selection" checked={bool("requireActivityType")} onChange={(v) => s("requireActivityType", v)} />
+          <ConfigToggleRow label="Require comment, activity type & outcome to complete" description="Off = activities can be marked Completed without filling these in" checked={bool("requireCompletionDetails")} onChange={(v) => s("requireCompletionDetails", v)} />
           <ConfigToggleRow label="Allow backdated activity logging" checked={bool("allowBackdated")} onChange={(v) => s("allowBackdated", v)} />
           <ConfigSelectRow label="Who can assign activities to others" value={str("assignPermission")} onChange={(v) => s("assignPermission", v)} options={ADMIN_MANAGER_ALL} />
         </ConfigSection>
