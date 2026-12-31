@@ -12,6 +12,7 @@ import type { ReportColumn } from "./reportTypes";
 import { DateFieldOption, PresetKey, presetLabel, useDateScope } from "./dateScope";
 import { useOutcomes } from "@/hooks/useOutcomes";
 import { fetchTaRates, rateForDate, type TaRate } from "@/hooks/useTaRates";
+import type { Json } from "@/integrations/supabase/types";
 
 const DATE_FIELDS: DateFieldOption[] = [
   { value: "activity_date", label: "Activity Date" },
@@ -44,6 +45,16 @@ interface Row {
   /** Public transport fare, when this leg was a bus or cab. */
   fare: number | null;
   proofs: { url: string; name: string }[];
+}
+
+function normalizeTravelProofs(value: Json): { url: string; name: string }[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.flatMap((proof) => {
+    if (!proof || typeof proof !== "object" || Array.isArray(proof)) return [];
+    const url = proof["url"];
+    const name = proof["name"];
+    return typeof url === "string" && typeof name === "string" ? [{ url, name }] : [];
+  });
 }
 
 /** The activity columns this report reads. */
@@ -176,11 +187,17 @@ export default function TravelExpenseReport() {
 
       setRows(
         (data || []).map((r) =>
-          toTravelRow(r as TravelSource, {
-            name: nameMap.get(r.user_id) || "Unknown",
-            customer: r.lead_id ? leadMap.get(r.lead_id) || "-" : "-",
-            rate: taRates.length ? rateForDate(taRates, r.activity_date) : rate,
-          }),
+          toTravelRow(
+            {
+              ...r,
+              manual_distance_attachments: normalizeTravelProofs(r.manual_distance_attachments),
+            },
+            {
+              name: nameMap.get(r.user_id) || "Unknown",
+              customer: r.lead_id ? leadMap.get(r.lead_id) || "-" : "-",
+              rate: taRates.length ? rateForDate(taRates, r.activity_date) : rate,
+            },
+          ),
         )
       );
       setGenerated(true);
